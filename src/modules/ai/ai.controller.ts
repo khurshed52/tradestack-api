@@ -838,42 +838,57 @@ export const aiChatPersistentController = async (
   };
 
   // --------------------------------
-  // DEVELOPMENT AGENT FEATURE FLAG
+  // SUPPORT AGENT ROLLOUT ACCESS
   // --------------------------------
 
-  // Declared outside try so the catch
-  // block can identify Support Agent
-  // errors and handle them separately.
-
-
-const userId = req.user!.id;
-
-const allowedUserIds = new Set(
-  (process.env.SUPPORT_AGENT_ALLOWED_USER_IDS ?? "")
-    .split(",")
-    .map((id) => id.trim())
-    .filter(Boolean),
-);
-
-const useSupportAgent =
-  process.env.ENABLE_SUPPORT_AGENT === "true" &&
-  req.get("x-ai-agent") === "support" &&
-  (
-    process.env.NODE_ENV === "development" ||
-    (
-      process.env.NODE_ENV === "production" &&
-      process.env.ENABLE_SUPPORT_AGENT_INTERNAL === "true" &&
-      allowedUserIds.has(userId)
-    )
-  );
-
+  // Keep this in outer scope for the existing catch block.
+  let useSupportAgent = false;
 
   try {
     // --------------------------------
     // AUTHENTICATED USER
     // --------------------------------
 
-    const userId = req.user!.id;
+    if (!req.user?.id) {
+      return res.status(401).json({
+        statusCode: 401,
+        code: "AUTH_REQUIRED",
+        message: "Please log in to use TradePro AI.",
+        data: null,
+      });
+    }
+
+    const userId = req.user.id;
+    const requestedSupportAgent = req.get("x-ai-agent") === "support";
+
+    const allowedUserIds = new Set(
+      (process.env.SUPPORT_AGENT_ALLOWED_USER_IDS ?? "")
+        .split(",")
+        .map((id) => id.trim())
+        .filter(Boolean),
+    );
+
+    useSupportAgent =
+      process.env.ENABLE_SUPPORT_AGENT === "true" &&
+      requestedSupportAgent &&
+      (
+        process.env.NODE_ENV === "development" ||
+        (
+          process.env.NODE_ENV === "production" &&
+          process.env.ENABLE_SUPPORT_AGENT_INTERNAL === "true" &&
+          allowedUserIds.has(userId)
+        )
+      );
+
+    // Deny before creating conversations or saving messages.
+    if (requestedSupportAgent && !useSupportAgent) {
+      return res.status(403).json({
+        statusCode: 403,
+        code: "SUPPORT_AGENT_UNAVAILABLE",
+        message: "The AI Support Agent is not enabled for this account.",
+        data: null,
+      });
+    }
 
     // --------------------------------
     // DEVELOPMENT DEBUG LOGGING
