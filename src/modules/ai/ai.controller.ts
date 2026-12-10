@@ -861,13 +861,6 @@ export const aiChatPersistentController = async (
     const userId = req.user.id;
     const requestedSupportAgent = req.get("x-ai-agent") === "support";
 
-    const allowedUserIds = new Set(
-      (process.env.SUPPORT_AGENT_ALLOWED_USER_IDS ?? "")
-        .split(",")
-        .map((id) => id.trim())
-        .filter(Boolean),
-    );
-
     useSupportAgent =
       process.env.ENABLE_SUPPORT_AGENT === "true" &&
       requestedSupportAgent &&
@@ -875,8 +868,7 @@ export const aiChatPersistentController = async (
         process.env.NODE_ENV === "development" ||
         (
           process.env.NODE_ENV === "production" &&
-          process.env.ENABLE_SUPPORT_AGENT_INTERNAL === "true" &&
-          allowedUserIds.has(userId)
+          process.env.ENABLE_SUPPORT_AGENT_INTERNAL === "true"
         )
       );
 
@@ -885,7 +877,7 @@ export const aiChatPersistentController = async (
       return res.status(403).json({
         statusCode: 403,
         code: "SUPPORT_AGENT_UNAVAILABLE",
-        message: "The AI Support Agent is not enabled for this account.",
+        message: "The AI Support Agent is currently unavailable.",
         data: null,
       });
     }
