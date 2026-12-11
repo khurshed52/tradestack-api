@@ -158,3 +158,17 @@ FinTech | Forex | UAE Government | AI Integration
 
 This is an independent engineering portfolio project,
 not a licensed brokerage or production financial service.
+
+
+## CI/CD Pipeline
+
+TradePro backend uses GitHub Actions for continuous integration.
+
+Every pull request to `main` runs:
+- TypeScript validation
+- Automated regression tests
+- Backend build
+
+The `main` branch is protected by required CI checks.
+
+After CI checks pass on `main`, Render automatically deploys the backend.
