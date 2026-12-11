@@ -32,5 +32,8 @@ jobs:
       - name: Check TypeScript
         run: npm run typecheck
 
+      - name: Run backend unit tests
+        run: npx vitest run src/scripts/agentBalanceFinalizer.test.ts
+        
       - name: Build backend
         run: npm run build
