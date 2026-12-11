@@ -33,7 +33,12 @@ jobs:
         run: npm run typecheck
 
       - name: Run backend unit tests
-        run: npx vitest run src/scripts/agentBalanceFinalizer.test.ts
-        
+        run: |
+          npx vitest run \
+            src/scripts/agentBalanceFinalizer.test.ts \
+            src/scripts/agentEvidencePolicy.test.ts \
+            src/scripts/agentSafeResponses.test.ts \
+            src/scripts/agentDiagnostics.test.ts
+
       - name: Build backend
         run: npm run build
