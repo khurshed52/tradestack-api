@@ -63,8 +63,5 @@ it("rejects a deliberately failing CI check", () => {
   expect(200).toBe(500);
 });
 
-// TEMPORARY: CI typecheck failure validation.
-const ciExpectedStatus: number = "FAILED";
-
 });
 
