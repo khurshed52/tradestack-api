@@ -56,4 +56,15 @@ describe("deterministic balance finalisation", () => {
       ...validObservation, result: { accountCount: 0, accounts: [] },
     }])).toBe("Your authenticated balance records show no trading accounts.");
   });
+
+  // Temporary test to verify the CI failure gate.
+// Remove after testing branch protection.
+it("rejects a deliberately failing CI check", () => {
+  expect(200).toBe(500);
 });
+
+// TEMPORARY: CI typecheck failure validation.
+const ciExpectedStatus: number = "FAILED";
+
+});
+
