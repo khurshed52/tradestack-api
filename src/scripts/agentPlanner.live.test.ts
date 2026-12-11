@@ -29,22 +29,19 @@ describe.skipIf(
       expect(isAgentToolAllowed(decision.tool)).toBe(true);
     }
   }, 40_000);
+  it("selects a tool for a customer question", async () => {
+    const decision = await planAgentAction({
+      goal: "What is my current KYC verification status?",
+      observations: [],
+      signal: new AbortController().signal,
+    });
+
+    console.log("AGENT_TOOL_DECISION", decision);
+
+    expect(decision.type).toBe("TOOL");
+
+    if (decision.type === "TOOL") {
+      expect(decision.tool).toBe("get_my_kyc_status");
+    }
+  }, 40_000);
 });
-
-
-
-it("selects a tool for a customer question", async () => {
-  const decision = await planAgentAction({
-    goal: "What is my current KYC verification status?",
-    observations: [],
-    signal: new AbortController().signal,
-  });
-
-  console.log("AGENT_TOOL_DECISION", decision);
-
-  expect(decision.type).toBe("TOOL");
-
-  if (decision.type === "TOOL") {
-    expect(decision.tool).toBe("get_my_kyc_status");
-  }
-}, 40_000);

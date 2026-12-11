@@ -7,6 +7,7 @@
     "node": ">=22.12.0"
   },
   "scripts": {
+    "test:ci": "vitest run --config vitest.ci.config.ts",
     "dev": "nodemon --watch src --ext ts,json --exec tsx src/server.ts",
     "build": "npm run prisma:generate && tsc && node scripts/copy-static-assets.mjs",
     "start": "node dist/server.js",

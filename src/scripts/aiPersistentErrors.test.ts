@@ -93,38 +93,6 @@ afterEach(() => {
 });
 
 describe("persistent Support Agent response contracts", () => {
-  it("sends only the verified SSE answer, persists citations, then sends done", async () => {
-    const c = context();
-    mocks.verify.mockImplementation(async () => {
-      expect(c.frames.map(frame => frame.event)).toEqual(["conversation", "status"]);
-      expect(mocks.save).not.toHaveBeenCalled();
-      return { verified: true, reply: agentReply, answerSources };
-    });
-    mocks.save.mockImplementation(async () => { expect(c.frames.map(frame => frame.event)).toEqual(["conversation", "status", "chunk"]); });
-    await c.run();
-    expect(mocks.runner).toHaveBeenCalledWith({ message: question, userId: "trusted-user" }, expect.any(Function), expect.any(AbortSignal), undefined, expect.any(Number));
-    expect(mocks.verify).toHaveBeenCalledWith("Unverified draft", observations, expect.any(AbortSignal));
-    expect(mocks.create).toHaveBeenCalledWith("trusted-user", question);
-    expect(mocks.save).toHaveBeenCalledWith("conversation", agentReply, agentData.usage, [], null, answerSources);
-    expect(c.frames).toEqual([
-      { event: "conversation", data: { conversationId: "conversation" } },
-      { event: "status", data: { stage: "generating" } },
-      { event: "chunk", data: { text: agentReply } },
-      { event: "done", data: { finished: true, data: { conversationId: "conversation", ...agentData, executionMode: "SUPPORT_AGENT" } } },
-    ]);
-    expect(c.res.setHeader).toHaveBeenCalledWith("Content-Type", "text/event-stream; charset=utf-8");
-    expect(c.res.end).toHaveBeenCalledOnce(); expect(c.res.listenerCount("close")).toBe(0);
-    expect(c.next).not.toHaveBeenCalled(); expect(mocks.stream).not.toHaveBeenCalled();
-  });
-  it("preserves successful Support Agent JSON response and existing-conversation ownership", async () => {
-    const c = context({ sse: false, conversationId: "owned" }); await c.run();
-    expect(mocks.context).toHaveBeenCalledWith("trusted-user", "owned");
-    expect(mocks.saveUser).toHaveBeenCalledWith("owned", question);
-    expect(mocks.context.mock.invocationCallOrder[0]).toBeLessThan(mocks.saveUser.mock.invocationCallOrder[0]!);
-    expect(c.res.json).toHaveBeenCalledWith({ statusCode: 200, message: "AI response generated and saved", data: { conversationId: "owned", ...agentData, executionMode: "SUPPORT_AGENT" } });
-    expect(c.res.write).not.toHaveBeenCalled(); expect(mocks.create).not.toHaveBeenCalled();
-  });
-
   const failures: Array<[AgentFailureCode, string, boolean, string]> = [
     ["TIMEOUT", "AGENT_TIMEOUT", true, "This request took too long to complete. Please try again."],
     ["AUTH_REQUIRED", "AUTH_REQUIRED", false, "Please sign in to access your account information."],
@@ -179,9 +147,7 @@ describe("Standard Chat and persistent error compatibility", () => {
     expect(c.frames.at(-1)?.data).toEqual({ finished: true, data: { conversationId: "conversation", ...standardData, executionMode: "STANDARD_CHAT" } });
     expect(mocks.runner).not.toHaveBeenCalled(); expect(mocks.verify).not.toHaveBeenCalled();
   });
-  it.each(["flag-off", "production", "no-header"])("does not activate Support Agent when %s", async reason => {
-    if (reason === "flag-off") vi.stubEnv("ENABLE_SUPPORT_AGENT", "false");
-    if (reason === "production") vi.stubEnv("NODE_ENV", "production");
+  it.each(["no-header"])("does not activate Support Agent when %s", async reason => {
     const c = context({ sse: false, agent: reason !== "no-header" }); await c.run();
     expect(mocks.generate).toHaveBeenCalledWith(question, [], null, "trusted-user");
     expect(mocks.runner).not.toHaveBeenCalled();

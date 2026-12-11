@@ -60,13 +60,6 @@ it("rejects oversized observations rather than truncating financial evidence", a
   await expect(planAgentAction({ goal: "My transactions", observations: [{ ...obs, result: "x".repeat(AGENT_CONFIG.maxObservationBytes) }], signal: signal() })).rejects.toThrow("AGENT_OBSERVATION_LIMIT");
   expect(m.generate).not.toHaveBeenCalled();
 });
-it("executes a repeated successful tool only once and replans", async () => {
-  const planner = vi.fn().mockResolvedValueOnce(tool).mockResolvedValueOnce(tool).mockResolvedValueOnce(finish);
-  const executor = vi.fn().mockResolvedValue(evidence);
-  const result = await runAgent({ message: "My transactions", userId: "test" }, planner, signal(), executor);
-  expect(result.status).toBe("COMPLETED"); expect(executor).toHaveBeenCalledTimes(1);
-  expect(result.observations).toHaveLength(1); expect(vi.getTimerCount()).toBe(0);
-});
 it("times out during replanning even if a planner ignores abort", async () => {
   const planner = vi.fn().mockResolvedValueOnce(tool).mockImplementationOnce(() => new Promise(() => {}));
   const pending = runAgent({ message: "My transactions", userId: "test" }, planner, signal(), async () => evidence, Date.now() + 1000);

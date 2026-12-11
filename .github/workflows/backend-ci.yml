@@ -32,13 +32,8 @@ jobs:
       - name: Check TypeScript
         run: npm run typecheck
 
-      - name: Run backend unit tests
-        run: |
-          npx vitest run \
-            src/scripts/agentBalanceFinalizer.test.ts \
-            src/scripts/agentEvidencePolicy.test.ts \
-            src/scripts/agentSafeResponses.test.ts \
-            src/scripts/agentDiagnostics.test.ts
+      - name: Run offline regression tests
+        run: npm run test:ci
 
       - name: Build backend
         run: npm run build
