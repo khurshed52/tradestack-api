@@ -768,6 +768,40 @@ const requiresTradingAccounts =
 // --------------------------------
 
 
+type SupportIntent =
+  | "DEPOSIT"
+  | "WITHDRAWAL"
+  | "KYC"
+  | "BALANCE"
+  | "ACCOUNT_ACCESS"
+  | "OTHER";
+
+function classifySupportIntent(message: string): SupportIntent {
+  const text = message.toLowerCase();
+
+  if (/\b(withdraw|withdrawal|cash out|payout)\b/.test(text)) {
+    return "WITHDRAWAL";
+  }
+
+  if (/\b(deposit|add funds|funding)\b/.test(text)) {
+    return "DEPOSIT";
+  }
+
+  if (/\b(kyc|verification|verify identity)\b/.test(text)) {
+    return "KYC";
+  }
+
+  if (/\b(balance|available funds)\b/.test(text)) {
+    return "BALANCE";
+  }
+
+  if (/\b(login|log in|sign in|password|locked)\b/.test(text)) {
+    return "ACCOUNT_ACCESS";
+  }
+
+  return "OTHER";
+}
+
 export const aiChatPersistentController = async (
   req: Request,
   res: Response,
@@ -1036,6 +1070,10 @@ export const aiChatPersistentController = async (
           executionMode: useSupportAgent
             ? "SUPPORT_AGENT"
             : "STANDARD_CHAT",
+
+          ...(useSupportAgent && {
+            intentCategory: classifySupportIntent(message),
+          }),
         },
       });
     }
@@ -1179,6 +1217,10 @@ export const aiChatPersistentController = async (
         executionMode: useSupportAgent
           ? "SUPPORT_AGENT"
           : "STANDARD_CHAT",
+
+        ...(useSupportAgent && {
+          intentCategory: classifySupportIntent(message),
+        }),
       },
     });
 
