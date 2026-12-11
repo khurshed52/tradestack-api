@@ -56,4 +56,6 @@ describe("deterministic balance finalisation", () => {
       ...validObservation, result: { accountCount: 0, accounts: [] },
     }])).toBe("Your authenticated balance records show no trading accounts.");
   });
+
 });
+
