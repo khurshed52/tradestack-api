@@ -112,6 +112,16 @@ app.use(express.json());
 app.use("/api", routes);
 
 // ==========================
+// HEALTH CHECK
+// ==========================
+
+app.get("/health", (_req, res) => {
+  return res.status(200).json({
+    status: "ok",
+  });
+});
+
+// ==========================
 // TEST ROUTE
 // ==========================
 
