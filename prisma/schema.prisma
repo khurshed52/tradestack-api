@@ -682,6 +682,9 @@ model Notification {
   // Optional reference for deduplicating event notifications
   eventKey String? @unique
 
+  // Optional source of the notification (SYSTEM, KYC, AI, etc.)
+  source String?
+
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
