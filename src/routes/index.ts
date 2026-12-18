@@ -14,7 +14,7 @@ import fundsRouter from "../modules/funds/funds.route.js";
 import reportsRouter from "../modules/reports/reports.routes.js";
 import aiRouter from "../modules/ai/ai.route.js";
 import notificationRouter from "../modules/notification/notification.route.js";
-
+import aiLiveRouter from "../modules/ai-live/ai-live.route.js";
 // NEW: PDF document management routes
 import knowledgeAdminRoutes from "../modules/ai/pdf/knowledge-admin.routes.js";
 
@@ -57,7 +57,7 @@ routes.use("/funds", fundsRouter);
 routes.use("/reports", reportsRouter);
 routes.use("/notifications", notificationRouter);
 routes.use("/ai", aiRouter);
-
+routes.use("/ai-live", aiLiveRouter);
 // ==========================
 // ADMIN PDF KNOWLEDGE MANAGEMENT
 // ==========================
