@@ -1,7 +1,11 @@
 
 import "dotenv/config";
 
-export const getEmailRedisConnection = (
+// ----------------------------------------------------
+// SHARED BULLMQ REDIS CONNECTION
+// ----------------------------------------------------
+
+export const getBullMQRedisConnection = (
   worker = false
 ) => {
   const redisUrl = process.env.BULLMQ_REDIS_URL;
@@ -21,7 +25,8 @@ export const getEmailRedisConnection = (
     );
   }
 
-  const isProduction = process.env.NODE_ENV === "production";
+  const isProduction =
+    process.env.NODE_ENV === "production";
 
   // Preserve the local Docker Redis safety restriction.
   if (
@@ -61,3 +66,10 @@ export const getEmailRedisConnection = (
     maxRetriesPerRequest: worker ? null : 1,
   };
 };
+
+// ----------------------------------------------------
+// BACKWARD COMPATIBILITY FOR EXISTING EMAIL JOBS
+// ----------------------------------------------------
+
+export const getEmailRedisConnection =
+  getBullMQRedisConnection;

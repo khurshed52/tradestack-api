@@ -359,6 +359,64 @@ const startEmailProcessing = (): void => {
 
 
 // ======================================================
+// BULLMQ FILE CLEANUP BACKGROUND PROCESSING
+// ======================================================
+
+let fileCleanupStartup:
+  Promise<void> | undefined;
+
+let stopFileCleanup:
+  (() => Promise<void>) | undefined;
+
+const startFileCleanup = (): void => {
+  if (
+    process.env.ENABLE_FILE_CLEANUP_WORKER !== "true"
+  ) {
+    console.log("BullMQ file cleanup worker disabled");
+    return;
+  }
+
+  if (fileCleanupStartup || shuttingDown) {
+    return;
+  }
+
+  fileCleanupStartup = (async () => {
+    const {
+      startFileCleanupProcessing,
+      stopFileCleanupProcessing,
+    } = await import(
+      "./jobs/file-cleanup.lifecycle.js"
+    );
+
+    stopFileCleanup = stopFileCleanupProcessing;
+
+    if (shuttingDown) {
+      await stopFileCleanup();
+      return;
+    }
+
+    try {
+      await startFileCleanupProcessing();
+    } catch (error) {
+      await stopFileCleanup().catch((cleanupError) => {
+        console.error(
+          "[File Cleanup] Resource cleanup failed:",
+          cleanupError,
+        );
+      });
+
+      throw error;
+    }
+  })().catch((error) => {
+    console.error(
+      "[File Cleanup] Startup failed:",
+      error,
+    );
+  });
+};
+
+
+// ======================================================
 // SHUTDOWN
 // ======================================================
 
@@ -409,6 +467,21 @@ const shutdown = () => {
     // ------------------------------------------------
     // STOP BULLMQ
     // ------------------------------------------------
+
+    try {
+      if (stopFileCleanup) {
+        await stopFileCleanup();
+      }
+
+      await fileCleanupStartup;
+
+      await stopFileCleanup?.();
+    } catch (error) {
+      console.error(
+        "File cleanup shutdown failed:",
+        error,
+      );
+    }
 
     // Stop BullMQ before disconnecting other services.
     try {
@@ -506,8 +579,11 @@ server.listen(
     // prevent existing APIs from starting.
     void connectRedis();
 
-    // Optional BullMQ background email processing.
+      // Optional BullMQ background email processing.
     startEmailProcessing();
+
+    // Optional BullMQ background file cleanup.
+    startFileCleanup();
 
 
     // ------------------------------------------------
