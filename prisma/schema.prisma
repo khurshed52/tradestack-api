@@ -645,13 +645,23 @@ model User {
   name              String?
   role              UserRole           @default(USER)
   isActive          Boolean            @default(true)
+
+  // Profile image
+  profileImageKey   String?
+
   // Security
   passwordChangedAt DateTime?
+
+  // Relationships
   sessions          UserSession[]
   passwordResetOtps PasswordResetOtp[]
   aiConversations   AiConversation[]
   customer          Customer?
   notifications     Notification[]
+
+  // File management
+  fileUploads       FileUpload[]
+
   createdAt         DateTime           @default(now())
   updatedAt         DateTime           @updatedAt
 }
@@ -925,4 +935,36 @@ model KnowledgeChunk {
 
   @@unique([documentId, chunkIndex])
   @@index([documentId])
+}
+
+enum FileCategory {
+  PROFILE_IMAGE
+}
+
+enum FileUploadStatus {
+  PENDING
+  ATTACHED
+  DELETE_PENDING
+  DELETED
+}
+
+model FileUpload {
+  id           String           @id @default(uuid()) @db.Uuid
+  userId       String           @db.Uuid
+  fileName     String
+  fileKey      String           @unique
+  mimeType     String
+  size         Int
+  category     FileCategory
+  status       FileUploadStatus @default(PENDING)
+
+  user         User             @relation(fields: [userId], references: [id])
+
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  attachedAt   DateTime?
+  deletedAt    DateTime?
+
+  @@index([userId, category])
+  @@index([status, createdAt])
 }

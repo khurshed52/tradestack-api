@@ -10,7 +10,7 @@ if (!connectionString) {
 
 const prisma = new PrismaClient({
     adapter: new PrismaPg({ connectionString }),
-     log: ['query', 'info', 'warn', 'error'],
+     log: ['error'],
 });
 
 export default prisma;

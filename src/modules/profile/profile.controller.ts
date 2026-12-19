@@ -1,13 +1,16 @@
 
 import type { Request, Response } from "express";
 import prisma from "../../db/db.config.js";
-
+import { attachProfileImage } from "./profile.service.js";
+import { getProfileImageUrl } from "../../services/s3.service.js";
+import { Prisma } from "../../generated/prisma/client.js";
 // ----------------------------------------------------
 // WITHDRAWAL SECURITY COOLDOWN
 // ----------------------------------------------------
 
 const WITHDRAWAL_PASSWORD_COOLDOWN_MS =
   24 * 60 * 60 * 1000;
+
 
 export const getMyProfile = async (
   req: Request,
@@ -31,8 +34,10 @@ export const getMyProfile = async (
         email: true,
         role: true,
         isActive: true,
-
         passwordChangedAt: true,
+
+        // Profile image stored in AWS S3
+        profileImageKey: true,
 
         createdAt: true,
         updatedAt: true,
@@ -72,6 +77,27 @@ export const getMyProfile = async (
     }
 
     // ----------------------------------------------------
+    // PROFILE IMAGE - AWS S3
+    // ----------------------------------------------------
+
+    let profileImageUrl: string | null = null;
+
+    if (user.profileImageKey) {
+      try {
+        profileImageUrl = await getProfileImageUrl(
+          user.profileImageKey
+        );
+      } catch (error) {
+        console.error(
+          "Failed to generate profile image URL:",
+          error instanceof Error
+            ? error.name
+            : "Unknown error"
+        );
+      }
+    }
+
+    // ----------------------------------------------------
     // CUSTOMER / ONBOARDING STATUS
     // ----------------------------------------------------
 
@@ -83,16 +109,14 @@ export const getMyProfile = async (
      * to REGISTERED for the frontend bootstrap.
      */
     const status =
-      user.customer?.status ??
-      "REGISTERED";
+      user.customer?.status ?? "REGISTERED";
 
     // ----------------------------------------------------
     // WITHDRAWAL SECURITY
     // ----------------------------------------------------
 
     let withdrawalAllowed = true;
-    let withdrawalAllowedAt: Date | null =
-      null;
+    let withdrawalAllowedAt: Date | null = null;
 
     if (user.passwordChangedAt) {
       withdrawalAllowedAt = new Date(
@@ -101,8 +125,7 @@ export const getMyProfile = async (
       );
 
       withdrawalAllowed =
-        Date.now() >=
-        withdrawalAllowedAt.getTime();
+        Date.now() >= withdrawalAllowedAt.getTime();
 
       /*
        * Once the cooldown has expired there is no
@@ -158,6 +181,12 @@ export const getMyProfile = async (
         isActive: user.isActive,
 
         // --------------------------------
+        // PROFILE IMAGE
+        // --------------------------------
+
+        profileImageUrl,
+
+        // --------------------------------
         // CUSTOMER ONBOARDING STATUS
         // --------------------------------
 
@@ -188,16 +217,13 @@ export const getMyProfile = async (
               sid: user.customer.sid,
 
               customerFirstName:
-                user.customer
-                  .customerFirstName,
+                user.customer.customerFirstName,
 
               customerLastName:
-                user.customer
-                  .customerLastName,
+                user.customer.customerLastName,
 
               customerNationality:
-                user.customer
-                  .customerNationality,
+                user.customer.customerNationality,
 
               phoneNumber:
                 user.customer.phoneNumber,
@@ -221,10 +247,85 @@ export const getMyProfile = async (
       },
     });
   } catch (error) {
-    console.error(
-      "Get profile error:",
-      error
+    console.error("Get profile error:", error);
+
+    return res.status(500).json({
+      statusCode: 500,
+      message: "Internal server error",
+      data: null,
+    });
+  }
+};
+
+
+export const updateMyProfile = async (
+  req: Request,
+  res: Response
+) => {
+  try {
+    const userId = req.user!.id;
+    const profileImageKey = req.body?.profileImageKey;
+
+    // ------------------------------------------
+    // VALIDATE REQUEST
+    // ------------------------------------------
+
+    if (
+      typeof profileImageKey !== "string" ||
+      !profileImageKey.trim() ||
+      profileImageKey.length > 1024
+    ) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: "Valid profile image key is required",
+        data: null,
+      });
+    }
+
+    // ------------------------------------------
+    // ATTACH PROFILE IMAGE
+    // ------------------------------------------
+
+    await attachProfileImage(
+      userId,
+      profileImageKey
     );
+
+    // ------------------------------------------
+    // SUCCESS RESPONSE
+    // ------------------------------------------
+
+    return res.status(200).json({
+      statusCode: 200,
+      message: "Profile updated successfully",
+      data: {
+        profileImageKey,
+      },
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      error.message === "Invalid profile image"
+    ) {
+      return res.status(400).json({
+        statusCode: 400,
+        message: "Invalid profile image",
+        data: null,
+      });
+    }
+
+    if (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2034"
+    ) {
+      return res.status(409).json({
+        statusCode: 409,
+        message: "Concurrent profile update. Please retry.",
+        data: null,
+      });
+    }
+
+    console.error("Profile update error:", error);
 
     return res.status(500).json({
       statusCode: 500,

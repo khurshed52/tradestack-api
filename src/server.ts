@@ -1,4 +1,3 @@
-
 import 'dotenv/config';
 
 import { createServer } from 'node:http';
@@ -18,10 +17,24 @@ import {
   startTwelveDataStream,
 } from './modules/market/twelveDataStream.service.js';
 
+import {
+  attachAiLiveSocket,
+} from './modules/ai-live/ai-live.gateway.js';
+
+import {
+  closeAllSessions,
+} from './modules/ai-live/ai-live.session.js';
+
+
+// ======================================================
+// SERVER CONFIGURATION
+// ======================================================
 
 const port = Number(
   process.env.PORT ?? 3001,
 );
+
+let shuttingDown = false;
 
 
 // ======================================================
@@ -41,6 +54,25 @@ const cryptoWss =
 const mt5Wss =
   attachMt5Socket(server);
 
+const aiLiveWss =
+  attachAiLiveSocket();
+
+
+// ======================================================
+// AI LIVE ALLOWED ORIGINS
+// ======================================================
+
+const aiLiveAllowedOrigins = new Set(
+  (
+    process.env.AI_LIVE_ALLOWED_ORIGINS ??
+    process.env.FRONTEND_URL ??
+    ""
+  )
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
+
 
 // ======================================================
 // ONE WEBSOCKET UPGRADE ROUTER
@@ -49,18 +81,32 @@ const mt5Wss =
 // This is the ONLY place that decides which
 // WebSocket server receives the connection.
 //
-// /ws/crypto → cryptoSocket
-// /ws/mt5    → mt5Socket
+// /ws/crypto  → cryptoSocket
+// /ws/mt5     → mt5Socket
+// /ws/ai-live → aiLiveSocket
 //
 // ======================================================
 
 server.on(
   'upgrade',
   (request, socket, head) => {
-    const url = new URL(
-      request.url ?? '/',
-      'http://localhost',
-    );
+    // Reject new connections during shutdown.
+    if (shuttingDown) {
+      socket.destroy();
+      return;
+    }
+
+    let url: URL;
+
+    try {
+      url = new URL(
+        request.url ?? '/',
+        'http://localhost',
+      );
+    } catch {
+      socket.destroy();
+      return;
+    }
 
 
     // --------------------------------------------------
@@ -108,6 +154,43 @@ server.on(
 
 
     // --------------------------------------------------
+    // AI LIVE WEBSOCKET
+    // --------------------------------------------------
+
+    if (url.pathname === '/ws/ai-live') {
+      const origin = request.headers.origin;
+
+      // Validate the frontend origin before upgrading.
+      if (
+        !origin ||
+        !aiLiveAllowedOrigins.has(origin)
+      ) {
+        socket.end(
+          'HTTP/1.1 403 Forbidden\r\n' +
+          'Connection: close\r\n\r\n',
+        );
+
+        return;
+      }
+
+      aiLiveWss.handleUpgrade(
+        request,
+        socket,
+        head,
+        (webSocket) => {
+          aiLiveWss.emit(
+            'connection',
+            webSocket,
+            request,
+          );
+        },
+      );
+
+      return;
+    }
+
+
+    // --------------------------------------------------
     // UNKNOWN WEBSOCKET PATH
     // --------------------------------------------------
 
@@ -140,8 +223,6 @@ server.on('error', (error) => {
 
 let stopTwelveData:
   (() => Promise<void>) | undefined;
-
-let shuttingDown = false;
 
 
 // ======================================================
@@ -278,6 +359,64 @@ const startEmailProcessing = (): void => {
 
 
 // ======================================================
+// BULLMQ FILE CLEANUP BACKGROUND PROCESSING
+// ======================================================
+
+let fileCleanupStartup:
+  Promise<void> | undefined;
+
+let stopFileCleanup:
+  (() => Promise<void>) | undefined;
+
+const startFileCleanup = (): void => {
+  if (
+    process.env.ENABLE_FILE_CLEANUP_WORKER !== "true"
+  ) {
+    console.log("BullMQ file cleanup worker disabled");
+    return;
+  }
+
+  if (fileCleanupStartup || shuttingDown) {
+    return;
+  }
+
+  fileCleanupStartup = (async () => {
+    const {
+      startFileCleanupProcessing,
+      stopFileCleanupProcessing,
+    } = await import(
+      "./jobs/file-cleanup.lifecycle.js"
+    );
+
+    stopFileCleanup = stopFileCleanupProcessing;
+
+    if (shuttingDown) {
+      await stopFileCleanup();
+      return;
+    }
+
+    try {
+      await startFileCleanupProcessing();
+    } catch (error) {
+      await stopFileCleanup().catch((cleanupError) => {
+        console.error(
+          "[File Cleanup] Resource cleanup failed:",
+          cleanupError,
+        );
+      });
+
+      throw error;
+    }
+  })().catch((error) => {
+    console.error(
+      "[File Cleanup] Startup failed:",
+      error,
+    );
+  });
+};
+
+
+// ======================================================
 // SHUTDOWN
 // ======================================================
 
@@ -288,10 +427,61 @@ const shutdown = () => {
 
   shuttingDown = true;
 
-  void (async () => {
-    console.log('Shutting down server...');
+  console.log('Shutting down server...');
 
-    await stopTwelveData?.();
+
+  // --------------------------------------------------
+  // CLOSE AI LIVE CONNECTIONS
+  // --------------------------------------------------
+
+  for (const client of aiLiveWss.clients) {
+    client.terminate();
+  }
+
+  // Close all upstream Gemini Live sessions.
+  closeAllSessions();
+
+  // Close WebSocket server and heartbeat.
+  aiLiveWss.close();
+
+  console.log('[AI Live] Shutdown initiated');
+
+
+  // --------------------------------------------------
+  // SHUTDOWN REMAINING SERVICES
+  // --------------------------------------------------
+
+  void (async () => {
+
+    // Stop Twelve Data market streaming.
+    try {
+      await stopTwelveData?.();
+    } catch (error) {
+      console.error(
+        'Twelve Data shutdown failed:',
+        error,
+      );
+    }
+
+
+    // ------------------------------------------------
+    // STOP BULLMQ
+    // ------------------------------------------------
+
+    try {
+      if (stopFileCleanup) {
+        await stopFileCleanup();
+      }
+
+      await fileCleanupStartup;
+
+      await stopFileCleanup?.();
+    } catch (error) {
+      console.error(
+        "File cleanup shutdown failed:",
+        error,
+      );
+    }
 
     // Stop BullMQ before disconnecting other services.
     try {
@@ -304,34 +494,59 @@ const shutdown = () => {
       );
     }
 
-    // Gracefully disconnect Redis
+
+    // ------------------------------------------------
+    // DISCONNECT REDIS
+    // ------------------------------------------------
+
     try {
       await disconnectRedis();
       console.log('Redis disconnected');
     } catch (error) {
-      console.error('Redis shutdown failed:', error);
+      console.error(
+        'Redis shutdown failed:',
+        error,
+      );
     }
 
-    // Close WebSocket clients
+
+    // ------------------------------------------------
+    // CLOSE CRYPTO WEBSOCKET
+    // ------------------------------------------------
+
     for (const client of cryptoWss.clients) {
       client.terminate();
     }
+
+    cryptoWss.close();
+
+
+    // ------------------------------------------------
+    // CLOSE MT5 WEBSOCKET
+    // ------------------------------------------------
 
     for (const client of mt5Wss.clients) {
       client.terminate();
     }
 
-
-    cryptoWss.close();
     mt5Wss.close();
 
 
+    // ------------------------------------------------
+    // CLOSE HTTP SERVER
+    // ------------------------------------------------
+
     server.close(() => {
+      console.log('HTTP server closed');
       process.exit(0);
     });
   })();
 };
 
+
+// ======================================================
+// PROCESS SIGNALS
+// ======================================================
 
 process.once(
   'SIGINT',
@@ -364,8 +579,16 @@ server.listen(
     // prevent existing APIs from starting.
     void connectRedis();
 
-    // Optional BullMQ background email processing.
+      // Optional BullMQ background email processing.
     startEmailProcessing();
+
+    // Optional BullMQ background file cleanup.
+    startFileCleanup();
+
+
+    // ------------------------------------------------
+    // WEBSOCKET STARTUP LOGS
+    // ------------------------------------------------
 
     console.log(
       `Crypto WebSocket: ws://localhost:${port}/ws/crypto`,
@@ -375,9 +598,22 @@ server.listen(
       `MT5 WebSocket: ws://localhost:${port}/ws/mt5`,
     );
 
+    console.log(
+      `AI Live WebSocket: ws://localhost:${port}/ws/ai-live`,
+    );
 
-    if (process.env.ENABLE_MARKET_PRICE_UPDATES !== 'true') {
-      console.log('Automatic market price updates disabled');
+
+    // ------------------------------------------------
+    // TWELVE DATA MARKET STREAMING
+    // ------------------------------------------------
+
+    if (
+      process.env.ENABLE_MARKET_PRICE_UPDATES !== 'true'
+    ) {
+      console.log(
+        'Automatic market price updates disabled',
+      );
+
       return;
     }
 
@@ -389,9 +625,10 @@ server.listen(
           void stop();
         }
       })
-      .catch(() => {
+      .catch((error) => {
         console.error(
           'Unable to start Twelve Data stream',
+          error,
         );
       });
   },
