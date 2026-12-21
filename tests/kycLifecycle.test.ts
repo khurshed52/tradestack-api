@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
-import sgMail from '@sendgrid/mail';
+import { Resend } from 'resend';
 import prisma from '../src/db/db.config.js';
 import { updateMyKycProfile, startIdentityVerification, signKycAgreement } from '../src/modules/kyc/kyc.controller.js';
 import { reviewKyc } from '../src/modules/kyc/adminKyc.controller.js';
@@ -17,7 +17,7 @@ const profileBody = { dateOfBirth: '1990-01-01', gender: 'MALE', countryOfReside
 async function fixture(status: string, run: (f: any) => Promise<void>) {
   let state: any = { status, profile: { id: 'profile', customerId: id, providerSessionId: 'session', providerSessionUrl: 'https://veriff.invalid/old-session', profileCompletedAt: new Date('2025-01-01') }, agreement: null, accounts: [] };
   const paths: string[] = [];
-  const originals = { find: prisma.customer.findUnique, profile: prisma.kycProfile.findUnique, transaction: prisma.$transaction, fetch: globalThis.fetch, send: sgMail.send };
+  const originals = { find: prisma.customer.findUnique, profile: prisma.kycProfile.findUnique, transaction: prisma.$transaction, fetch: globalThis.fetch, send: Resend.prototype.post };
   const env = { ...process.env };
   process.env.VERIFF_BASE_URL = 'https://veriff.invalid';
   process.env.VERIFF_API_KEY = 'test-key';
@@ -32,7 +32,7 @@ async function fixture(status: string, run: (f: any) => Promise<void>) {
   (prisma.customer as any).findUnique = async () => customer();
   (prisma.kycProfile as any).findUnique = async () => ({ id: 'profile', customerId: id });
   globalThis.fetch = (async () => { fetchCalls++; return { ok: true, json: async () => ({ verification: { id: 'new-session', url: 'https://veriff.invalid/session' } }) }; }) as any;
-  sgMail.send = (async () => []) as any;
+  Resend.prototype.post = (async () => ({ data: { id: "test-email" }, error: null })) as any;
   (prisma as any).$transaction = async (callback: any) => {
     transactionCalls++;
     const previous = queue;
@@ -89,7 +89,7 @@ async function fixture(status: string, run: (f: any) => Promise<void>) {
   try { await run({ call, webhook, fetchCalls: () => fetchCalls, transactionCalls: () => transactionCalls, state: () => state, race: (s: string) => { staleStatus = s; }, staleSession: () => { sessionBeforeClaim = 'new-session'; }, failAccount: () => { failAccount = true; } }); }
   finally {
     prisma.customer.findUnique = originals.find; prisma.kycProfile.findUnique = originals.profile; prisma.$transaction = originals.transaction;
-    globalThis.fetch = originals.fetch; sgMail.send = originals.send;
+    globalThis.fetch = originals.fetch; Resend.prototype.post = originals.send;
     for (const key of ['VERIFF_BASE_URL', 'VERIFF_API_KEY', 'VERIFF_SHARED_SECRET']) {
       if (env[key] === undefined) delete process.env[key]; else process.env[key] = env[key];
     }

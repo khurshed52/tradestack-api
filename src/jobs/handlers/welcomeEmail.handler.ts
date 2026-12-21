@@ -57,7 +57,7 @@ export const sendWelcomeEmail = async (
   );
 
   console.log(
-    `[Email Worker] Welcome email accepted by SendGrid for user ${user.id}`
+    `[Email Worker] Welcome email accepted by Resend for user ${user.id}`
   );
 };
 
@@ -104,7 +104,7 @@ export const sendPasswordChangedEmail = async ({
   );
 
   console.log(
-    `[Email Worker] Password changed notification accepted by SendGrid for user ${userId}`
+    `[Email Worker] Password changed notification accepted by Resend for user ${userId}`
   );
 };
 
@@ -183,7 +183,7 @@ export const sendKycReminderEmail = async ({
   );
 
   console.log(
-    `[Email Worker] KYC reminder accepted by SendGrid for user ${userId}`
+    `[Email Worker] KYC reminder accepted by Resend for user ${userId}`
   );
 
   return true;

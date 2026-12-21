@@ -262,7 +262,7 @@ export const emailWorker = new Worker<
         return;
       }
 
-      // Mark SENT only after SendGrid accepts email.
+      // Mark SENT only after Resend accepts email.
       const marked =
         await markEmailOutboxSent(claim);
 

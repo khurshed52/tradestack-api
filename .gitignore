@@ -8,3 +8,7 @@ src/generated/
 .DS_Store
 storage/kyc/signed/
 storage/knowledge-documents/
+.env.migration
+scripts/migration/data/
+scripts/migration/reports/
+.env.migration.production

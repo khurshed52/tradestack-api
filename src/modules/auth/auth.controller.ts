@@ -1568,13 +1568,13 @@ export const resetPassword = async (
     /*
      * PASSWORD-CHANGED SECURITY EMAIL
      *
-     * No direct SendGrid call here.
+     * No direct Resend call here.
      *
      * The existing EmailOutbox dispatcher
      * automatically creates the BullMQ job.
      *
      * The BullMQ worker sends the email
-     * asynchronously using SendGrid.
+     * asynchronously using Resend.
      *
      * A temporary email delivery failure
      * does not undo the password reset.
