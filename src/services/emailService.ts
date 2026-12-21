@@ -1,19 +1,19 @@
-import sgMail from "@sendgrid/mail";
+import { Resend } from "resend";
 
-const apiKey = process.env.SENDGRID_API_KEY;
-const fromEmail = process.env.SENDGRID_FROM_EMAIL;
+const apiKey = process.env.RESEND_API_KEY;
+const fromEmail = process.env.RESEND_FROM_EMAIL;
 const fromName =
-  process.env.SENDGRID_FROM_NAME ?? "Trading App";
+  process.env.RESEND_FROM_NAME ?? "Trading App";
 
 if (!apiKey) {
-  throw new Error("SENDGRID_API_KEY is not configured");
+  throw new Error("RESEND_API_KEY is not configured");
 }
 
 if (!fromEmail) {
-  throw new Error("SENDGRID_FROM_EMAIL is not configured");
+  throw new Error("RESEND_FROM_EMAIL is not configured");
 }
 
-sgMail.setApiKey(apiKey);
+const resend = new Resend(apiKey);
 
 export interface EmailAttachment {
   content: string;
@@ -28,16 +28,31 @@ export const sendEmail = async (
   html: string,
   attachments?: EmailAttachment[],
 ) => {
-  await sgMail.send({
-    to,
-    from: {
-      email: fromEmail,
-      name: fromName,
-    },
-    subject,
-    html,
-    ...(attachments?.length
-      ? { attachments }
-      : {}),
-  });
+  try {
+    const { data, error } = await resend.emails.send({
+      to,
+      from: fromEmail.includes("<") ? fromEmail : `${fromName} <${fromEmail}>`,
+      subject,
+      html,
+      ...(attachments?.length
+        ? {
+            attachments: attachments.map((attachment) => ({
+              content: attachment.content,
+              filename: attachment.filename,
+              contentType: attachment.type,
+              ...(attachment.disposition === "inline"
+                ? { contentId: attachment.filename }
+                : {}),
+            })),
+          }
+        : {}),
+    });
+
+    if (error || !data?.id) {
+      throw new Error("Email was not accepted by Resend");
+    }
+  } catch {
+    // Provider errors may contain request data; keep caller/worker logs safe.
+    throw new Error("Email delivery request failed");
+  }
 };

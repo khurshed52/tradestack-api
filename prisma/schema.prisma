@@ -317,13 +317,13 @@ model FundTransaction {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([customerId])
   @@index([accountId])
   @@index([sourceAccountId])
   @@index([destinationAccountId])
   @@index([status])
   @@index([type])
   @@index([createdAt])
+  @@index([customerId, createdAt, id])
 }
 
 // ======================================================
@@ -779,7 +779,6 @@ model PendingRegistration {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([email])
   @@index([otpExpiresAt])
 }
 

@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import sgMail from '@sendgrid/mail';
+import { Resend } from 'resend';
 import prisma from '../src/db/db.config.js';
 import { register } from '../src/modules/auth/auth.controller.js';
 
  test('welcome email follows commit, uses normalized email, and cannot fail registration', async () => {
   const originals = {
     user: prisma.user.findUnique, customer: prisma.customer.findUnique,
-    transaction: prisma.$transaction, send: sgMail.send, error: console.error,
+    transaction: prisma.$transaction, send: Resend.prototype.post, error: console.error,
   };
   let committed = false;
   let failTransaction = false;
@@ -33,7 +33,7 @@ import { register } from '../src/modules/auth/auth.controller.js';
     committed = true;
     return created;
   };
-  sgMail.send = (async (message: any) => {
+  Resend.prototype.post = (async (_path: string, message: any) => {
     assert(committed, 'Email must follow the completed transaction');
     sent++;
     assert.equal(message.to, result.user.email);
@@ -45,7 +45,7 @@ import { register } from '../src/modules/auth/auth.controller.js';
     assert(!message.html.includes('{{'));
     assert(!message.html.includes('private-password'));
     if (failEmail) throw new Error('Test email failure');
-    return [];
+    return { data: { id: "test-email" }, error: null };
   }) as any;
   console.error = (...args) => { logs.push(args); };
   const invoke = async () => {
@@ -75,7 +75,7 @@ import { register } from '../src/modules/auth/auth.controller.js';
     prisma.user.findUnique = originals.user;
     prisma.customer.findUnique = originals.customer;
     prisma.$transaction = originals.transaction;
-    sgMail.send = originals.send;
+    Resend.prototype.post = originals.send;
     console.error = originals.error;
   }
 });

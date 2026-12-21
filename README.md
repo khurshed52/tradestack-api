@@ -39,7 +39,7 @@ It serves as the backend for the TradePro trading platform.
 | Real-Time Communication | WebSocket |
 | Payment Integration | Stripe |
 | AI Integration | Google Gemini |
-| Email | SendGrid |
+| Email | Resend |
 | Testing | Vitest |
 
 ## Financial Domain Design
