@@ -639,15 +639,15 @@ model Order {
 // ======================================================
 
 model User {
-  id                String             @id @default(uuid()) @db.Uuid
-  email             String             @unique
-  passwordHash      String
-  name              String?
-  role              UserRole           @default(USER)
-  isActive          Boolean            @default(true)
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         UserRole @default(USER)
+  isActive     Boolean  @default(true)
 
   // Profile image
-  profileImageKey   String?
+  profileImageKey String?
 
   // Security
   passwordChangedAt DateTime?
@@ -660,10 +660,10 @@ model User {
   notifications     Notification[]
 
   // File management
-  fileUploads       FileUpload[]
-
-  createdAt         DateTime           @default(now())
-  updatedAt         DateTime           @updatedAt
+  fileUploads FileUpload[]
+  devices     UserDevice[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
 }
 
 // ======================================================
@@ -722,7 +722,26 @@ model UserSession {
   ipAddress String?
   userAgent String?
 
+  deviceId String?     @db.Uuid
+  device   UserDevice? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
   @@index([userId])
+  @@index([deviceId])
+}
+
+model UserDevice {
+  id              String  @id @default(uuid()) @db.Uuid
+  userId          String  @db.Uuid
+  deviceTokenHash String
+  userAgent       String?
+
+  firstSeenAt DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+
+  user     User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sessions UserSession[]
+
+  @@unique([userId, deviceTokenHash])
 }
 
 enum UserRole {
@@ -859,19 +878,19 @@ enum AiMessageRole {
 }
 
 model AiMessage {
-  id             String        @id @default(uuid()) @db.Uuid
-  conversationId String        @db.Uuid
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @db.Uuid
   role           AiMessageRole
-  content        String        @db.Text
- answerSources Json?
-  inputTokens  Int?
-  outputTokens Int?
-  totalTokens  Int?
-  model        String?
-  marketQuote  Json?
-  createdAt    DateTime       @default(now())
-  sources      Json?
-  conversation AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  content        String         @db.Text
+  answerSources  Json?
+  inputTokens    Int?
+  outputTokens   Int?
+  totalTokens    Int?
+  model          String?
+  marketQuote    Json?
+  createdAt      DateTime       @default(now())
+  sources        Json?
+  conversation   AiConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
   @@index([conversationId, createdAt])
 }
@@ -887,18 +906,17 @@ enum KnowledgeVisibility {
   INTERNAL
 }
 
-
 model KnowledgeDocument {
   id String @id @default(uuid()) @db.Uuid
 
-  title       String
-  slug        String
-  category    String
-  sourceUrl   String?
-  version     Int     @default(1)
+  title     String
+  slug      String
+  category  String
+  sourceUrl String?
+  version   Int     @default(1)
 
-  status      KnowledgeDocumentStatus @default(DRAFT)
-  visibility  KnowledgeVisibility     @default(INTERNAL)
+  status     KnowledgeDocumentStatus @default(DRAFT)
+  visibility KnowledgeVisibility     @default(INTERNAL)
 
   contentHash String?
 
@@ -927,10 +945,10 @@ model KnowledgeChunk {
   embedding      Unsupported("vector")?
   embeddingModel String?
 
-  document KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  pageNumber Int?
+  document     KnowledgeDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  pageNumber   Int?
   sectionTitle String?
-  createdAt DateTime @default(now())
+  createdAt    DateTime          @default(now())
 
   @@unique([documentId, chunkIndex])
   @@index([documentId])
@@ -948,21 +966,21 @@ enum FileUploadStatus {
 }
 
 model FileUpload {
-  id           String           @id @default(uuid()) @db.Uuid
-  userId       String           @db.Uuid
-  fileName     String
-  fileKey      String           @unique
-  mimeType     String
-  size         Int
-  category     FileCategory
-  status       FileUploadStatus @default(PENDING)
+  id       String           @id @default(uuid()) @db.Uuid
+  userId   String           @db.Uuid
+  fileName String
+  fileKey  String           @unique
+  mimeType String
+  size     Int
+  category FileCategory
+  status   FileUploadStatus @default(PENDING)
 
-  user         User             @relation(fields: [userId], references: [id])
+  user User @relation(fields: [userId], references: [id])
 
-  createdAt    DateTime         @default(now())
-  updatedAt    DateTime         @updatedAt
-  attachedAt   DateTime?
-  deletedAt    DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  attachedAt DateTime?
+  deletedAt  DateTime?
 
   @@index([userId, category])
   @@index([status, createdAt])
